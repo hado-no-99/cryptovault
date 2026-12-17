@@ -1,0 +1,526 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>CryptoVault</title>
+<meta name="claude:search" content="CryptoVault is an in-browser cryptography and security lab. Visitors encrypt and decrypt text with AES-256, watch SHA-256 hashes change, detect tampered files, sign and verify messages, run a Diffie-Hellman key exchange, test password strength and hide secret messages inside images. It uses a deep teal and coral design with a live hash grid at the top and an automated test suite at the end, similar to a security training lab or crypto playground.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Sora:wght@600;700&family=IBM+Plex+Sans:wght@400;500;600&family=IBM+Plex+Mono:wght@400;500&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#eef3f2,#0a1517);--panel:light-dark(#ffffff,#12262a);--ink:light-dark(#10292c,#e6f0ee);--mute:light-dark(#4d6467,#9db4b1);--line:light-dark(#d3dfdd,#24403f);--deep:#0f2a2e;--acc:#ff6b4a;--ok:light-dark(#0b7a55,#4fd1a1);--bad:light-dark(#c0362c,#ff8a7a);--soft:light-dark(#f4f8f7,#0e1f22)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 "IBM Plex Sans",system-ui,sans-serif;overflow-x:clip}
+h1,h2,h3{font-family:Sora,system-ui,sans-serif;line-height:1.1;margin:0}
+code,.mono{font-family:"IBM Plex Mono",ui-monospace,monospace;overflow-wrap:anywhere}
+pre,.scroll{overflow-x:auto}html{scroll-padding-top:72px;scroll-behavior:smooth}
+.wrap{max-width:1240px;margin:0 auto;padding:0 20px}
+button{font:500 15px/1 "IBM Plex Sans",sans-serif;min-height:44px;padding:0 18px;border-radius:10px;border:1.5px solid var(--deep);background:var(--deep);color:#fff;cursor:pointer}
+:root:not([data-theme=light]) button.ghost{}
+button.ghost{background:transparent;color:var(--ink);border-color:var(--line)}
+button.hot{background:var(--acc);border-color:var(--acc);color:#1a0a05}
+button:focus-visible,input:focus-visible,textarea:focus-visible{outline:3px solid var(--acc);outline-offset:2px}
+input,textarea{font:16px/1.4 "IBM Plex Sans",sans-serif;width:100%;padding:11px 12px;border-radius:10px;border:1.5px solid var(--line);background:var(--soft);color:var(--ink)}
+textarea{min-height:96px;resize:vertical}
+label{display:block;font-weight:500;font-size:14px;margin:12px 0 6px;color:var(--mute)}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+
+<style>
+.hero{background:var(--deep);color:#e9f4f2;padding:40px 0 44px}
+.hero .wrap{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.05fr);gap:40px;align-items:center}
+.hero h1{font-size:clamp(36px,6vw,52px);color:#fff}
+.hero p{color:#b9d3cf;max-width:60ch;margin:14px 0 18px}
+.hero input{background:#173a3f;border-color:#2d5a5f;color:#fff}
+.grid{display:grid;grid-template-columns:repeat(16,minmax(0,1fr));gap:4px;border-radius:14px}
+.grid div{aspect-ratio:1;border-radius:4px;display:grid;place-items:center;font:500 12px "IBM Plex Mono",monospace;color:rgba(0,0,0,.55);transition:background .25s}
+.hashline{margin-top:12px;font-size:13px;color:#b9d3cf}
+.hint{font-size:14px;color:#8fb2ad;margin-top:8px}
+@media(max-width:820px){.hero .wrap{grid-template-columns:minmax(0,1fr)}}
+</style>
+<header class="hero">
+ <div class="wrap">
+  <div>
+   <h1>CryptoVault</h1>
+   <p>A browser-based cryptography and security lab. It covers encryption, hashing, file integrity, digital signatures, key exchange, password security and steganography, all running locally with the browser's Web Crypto API.</p>
+   <label for="heroIn" style="color:#b9d3cf">Type anything and watch its SHA-256 fingerprint</label>
+   <input id="heroIn" value="Transfer Rs 50,000 to account 1234" autocomplete="off">
+   <div class="hint">Change a single character: roughly half of the 256 bits flip. That is the avalanche effect.</div>
+  </div>
+  <div>
+   <div class="grid" id="heroGrid" aria-label="Hash visualised as 64 coloured cells"></div>
+   <div class="hashline mono" id="heroHash"></div>
+  </div>
+ </div>
+</header>
+
+<style>
+nav.top{position:sticky;top:0;z-index:5;background:var(--panel);border-bottom:1px solid var(--line)}
+nav.top .wrap{display:flex;gap:6px;overflow-x:auto;padding-block:8px}
+nav.top a{flex:none;color:var(--ink);text-decoration:none;padding:8px 12px;border-radius:8px;font-size:14px;font-weight:500}
+nav.top a:hover{background:var(--soft)}
+@media(max-width:900px){nav.top{position:static}}
+section.mod{padding:44px 0 8px}
+.mod h2{font-size:clamp(24px,3.4vw,32px)}
+.mod .lede{color:var(--mute);max-width:72ch;margin:10px 0 20px}
+.cols{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:20px}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:16px;padding:20px}
+.card h3{font-size:17px;margin-bottom:4px}
+.row{display:flex;flex-wrap:wrap;gap:10px;margin-top:14px}
+.out{margin-top:14px;padding:12px 14px;border-radius:10px;background:var(--soft);border:1px solid var(--line);font-size:14px;word-break:break-all}
+.verdict{margin-top:14px;padding:14px 16px;border-radius:12px;font-weight:600;display:none}
+.verdict.ok{display:block;background:color-mix(in srgb,var(--ok) 14%,transparent);color:var(--ok);border:1.5px solid var(--ok)}
+.verdict.bad{display:block;background:color-mix(in srgb,var(--bad) 14%,transparent);color:var(--bad);border:1.5px solid var(--bad)}
+.kv{display:grid;grid-template-columns:8.5em minmax(0,1fr);gap:4px 12px;font-size:14px;margin-top:12px}
+.kv dt{color:var(--mute)}.kv dd{margin:0}
+.diff span.d{background:var(--acc);color:#1a0a05;border-radius:2px}
+@media(max-width:820px){.cols{grid-template-columns:minmax(0,1fr)}}
+</style>
+<nav class="top" aria-label="Sections"><div class="wrap">
+ <a href="#encrypt">Encryption</a><a href="#hashing">Hashing</a><a href="#integrity">File integrity</a><a href="#signatures">Signatures</a><a href="#keyexchange">Key exchange</a><a href="#passwords">Passwords</a><a href="#stego">Steganography</a><a href="#tests">Test lab</a>
+</div></nav>
+
+<main class="wrap">
+
+<section class="mod" id="encrypt">
+ <h2>AES-256 makes data unreadable without the passphrase</h2>
+ <p class="lede">Your passphrase is stretched into a 256-bit key with PBKDF2 (250,000 rounds of SHA-256 and a random salt). The key then encrypts the text with AES-GCM, which also detects any tampering with the ciphertext.</p>
+ <div class="cols">
+  <div class="card">
+   <h3>Encrypt</h3>
+   <label for="encText">Secret message</label>
+   <textarea id="encText">Exam server root password rotates on Friday. Backup key is stored in the HR safe.</textarea>
+   <label for="encPass">Passphrase</label>
+   <input id="encPass" type="password" value="Tr0ub4dor&amp;3-vault" autocomplete="off">
+   <div class="row"><button id="encBtn">Encrypt</button><button class="ghost" id="encCopy">Copy ciphertext</button></div>
+   <dl class="kv" id="encMeta"></dl>
+   <div class="out mono" id="encOut">Ciphertext appears here.</div>
+  </div>
+  <div class="card">
+   <h3>Decrypt</h3>
+   <label for="decText">Ciphertext package</label>
+   <textarea id="decText" placeholder="Paste a CV1. package, or press Encrypt first"></textarea>
+   <label for="decPass">Passphrase</label>
+   <input id="decPass" type="password" autocomplete="off" placeholder="Enter the passphrase">
+   <div class="row"><button id="decBtn">Decrypt</button><button class="ghost" id="tamperBtn">Tamper one character</button></div>
+   <div class="verdict" id="decVerdict"></div>
+   <div class="out" id="decOut">Plaintext appears here.</div>
+  </div>
+ </div>
+</section>
+
+<section class="mod" id="hashing">
+ <h2>One changed character produces a completely different hash</h2>
+ <p class="lede">SHA-256 turns any input into a 256-bit fingerprint. It is one-way: you cannot get the input back. A tiny change in the input flips about 50% of the output bits.</p>
+ <div class="cols">
+  <div class="card">
+   <label for="hA">Input A</label><input id="hA" value="Invoice total: PKR 12,500">
+   <label for="hB">Input B</label><input id="hB" value="Invoice total: PKR 12,600">
+   <div class="row"><button id="hashBtn">Compare hashes</button></div>
+  </div>
+  <div class="card">
+   <h3>Result</h3>
+   <div class="out mono diff" id="hOutA"></div>
+   <div class="out mono diff" id="hOutB"></div>
+   <div id="hBar" style="margin-top:14px"></div>
+  </div>
+ </div>
+</section>
+
+<section class="mod" id="integrity">
+ <h2>Hashes prove a file was not changed</h2>
+ <p class="lede">Record a trusted hash (the baseline), then check the file again later. If even one byte differs, the hashes won't match and the file is flagged as tampered. This is how software downloads and file integrity monitoring work.</p>
+ <div class="cols">
+  <div class="card">
+   <h3>Document check</h3>
+   <label for="docText">contract.txt</label>
+   <textarea id="docText">Payment of PKR 50,000 to Al-Noor Traders, due 31 December 2026. Approved by Finance.</textarea>
+   <div class="row"><button id="baseBtn">Record baseline</button><button class="ghost" id="checkBtn">Verify now</button></div>
+   <dl class="kv" id="docMeta"></dl>
+   <div class="verdict" id="docVerdict"></div>
+  </div>
+  <div class="card">
+   <h3>Any real file</h3>
+   <label for="fileA">Original file</label><input id="fileA" type="file">
+   <label for="fileB">File to verify</label><input id="fileB" type="file">
+   <label for="fileExp">Or paste an expected SHA-256 (as published on a download page)</label><input id="fileExp" class="mono" placeholder="64 hex characters" autocomplete="off">
+   <dl class="kv" id="fileMeta"></dl>
+   <div class="verdict" id="fileVerdict"></div>
+  </div>
+ </div>
+</section>
+
+<section class="mod" id="signatures">
+ <h2>Digital signatures prove who sent a message and that it is unchanged</h2>
+ <p class="lede">Alice signs with her private key (ECDSA P-256). Anyone with her public key can verify the signature. If the message is altered, or someone else's key is used, verification fails.</p>
+ <div class="cols">
+  <div class="card">
+   <h3>Alice signs</h3>
+   <div class="row" style="margin-top:4px"><button id="genSig">Generate Alice's key pair</button></div>
+   <dl class="kv" id="sigKeys"></dl>
+   <label for="sigMsg">Message</label>
+   <textarea id="sigMsg">IT Dept: install the security patch KB-2026-12 on all lab PCs tonight.</textarea>
+   <div class="row"><button id="signBtn">Sign message</button></div>
+   <div class="out mono" id="sigOut">Signature appears here.</div>
+  </div>
+  <div class="card">
+   <h3>Bob verifies</h3>
+   <label for="verMsg">Message received</label>
+   <textarea id="verMsg" placeholder="Filled in when Alice signs. Try editing it."></textarea>
+   <div class="row"><button id="verBtn">Verify with Alice's key</button><button class="ghost" id="verMal">Verify with Mallory's key</button></div>
+   <div class="verdict" id="verVerdict"></div>
+  </div>
+ </div>
+</section>
+
+<section class="mod" id="keyexchange">
+ <h2>Two strangers agree on a secret key in public</h2>
+ <p class="lede">With Elliptic-Curve Diffie-Hellman (ECDH), Alice and Bob exchange only public keys. Each combines their own private key with the other's public key, and both arrive at the same shared secret. Eve, who sees every public key, cannot compute it. HTTPS and WhatsApp use this idea.</p>
+ <style>
+ .dh{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,.8fr) minmax(0,1fr);gap:16px;align-items:stretch}
+ .party{background:var(--panel);border:1px solid var(--line);border-radius:16px;padding:18px}
+ .party.eve{border-style:dashed}
+ .party h3{font-size:17px}
+ .chip{display:inline-block;padding:3px 9px;border-radius:999px;font-size:12px;font-weight:600;margin-top:6px}
+ .chip.priv{background:color-mix(in srgb,var(--bad) 16%,transparent);color:var(--bad)}
+ .chip.pub{background:color-mix(in srgb,var(--ok) 16%,transparent);color:var(--ok)}
+ @media(max-width:820px){.dh{grid-template-columns:minmax(0,1fr)}}
+ </style>
+ <div class="row" style="margin:0 0 16px"><button id="dhRun" class="hot">Run the key exchange</button></div>
+ <div class="dh">
+  <div class="party"><h3>Alice</h3><span class="chip priv">private key never leaves</span><dl class="kv" id="dhA"></dl></div>
+  <div class="party eve"><h3>Eve (eavesdropper)</h3><span class="chip pub">sees public keys only</span><dl class="kv" id="dhE"></dl></div>
+  <div class="party"><h3>Bob</h3><span class="chip priv">private key never leaves</span><dl class="kv" id="dhB"></dl></div>
+ </div>
+ <div class="verdict" id="dhVerdict"></div>
+ <div class="card" style="margin-top:16px">
+  <h3>Send a message with the shared key</h3>
+  <label for="dhMsg">Alice writes</label><input id="dhMsg" value="Meet at the server room at 4 PM.">
+  <div class="row"><button id="dhSend">Encrypt and send to Bob</button></div>
+  <dl class="kv" id="dhMsgOut"></dl>
+ </div>
+</section>
+
+<section class="mod" id="passwords">
+ <h2>Length beats complexity, and salting stops rainbow tables</h2>
+ <p class="lede">The meter estimates entropy (bits of randomness) and how long an attacker with a GPU rig (10 billion guesses per second) would need. Well-known passwords are flagged instantly. The salting demo shows why two users with the same password get different stored hashes.</p>
+ <div class="cols">
+  <div class="card">
+   <h3>Strength meter</h3>
+   <label for="pwIn">Password to test</label>
+   <input id="pwIn" value="pakistan123" autocomplete="off">
+   <div style="height:12px;border-radius:6px;background:var(--soft);border:1px solid var(--line);margin-top:14px;overflow:hidden"><div id="pwBar" style="height:100%;width:0;transition:width .3s"></div></div>
+   <dl class="kv" id="pwMeta"></dl>
+   <div class="verdict" id="pwVerdict"></div>
+  </div>
+  <div class="card">
+   <h3>Salting demo</h3>
+   <label for="saltPw">Both users choose this password</label>
+   <input id="saltPw" value="Summer2026!" autocomplete="off">
+   <div class="row"><button id="saltBtn">Store for two users</button></div>
+   <dl class="kv" id="saltOut"></dl>
+  </div>
+ </div>
+</section>
+
+<section class="mod" id="stego">
+ <h2>A secret message can hide inside an ordinary image</h2>
+ <p class="lede">Steganography hides the fact that a message exists at all. Each bit of the message replaces the least significant bit of a pixel colour, a change of 1 out of 255 that the eye cannot see. Encrypt the message first and you get secrecy as well as invisibility. Only PNG works: JPEG compression destroys the hidden bits.</p>
+ <div class="cols">
+  <div class="card">
+   <h3>Hide</h3>
+   <label for="stCover">Cover image (PNG or JPG). Leave empty to use the built-in sample.</label>
+   <input id="stCover" type="file" accept="image/*">
+   <label for="stMsg">Secret message</label>
+   <textarea id="stMsg">Server room door code changes to 4471 on Monday.</textarea>
+   <label for="stPass">Optional passphrase (encrypts before hiding)</label>
+   <input id="stPass" type="password" autocomplete="off" placeholder="Leave empty for plain hiding">
+   <div class="row"><button id="stHide">Hide message</button></div>
+   <dl class="kv" id="stMeta"></dl>
+  </div>
+  <div class="card">
+   <h3>Result and reveal</h3>
+   <div style="display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:10px">
+    <figure style="margin:0"><canvas id="stOrig" style="width:100%;border-radius:10px;border:1px solid var(--line)"></canvas><figcaption style="font-size:13px;color:var(--mute)">Original</figcaption></figure>
+    <figure style="margin:0"><img id="stImg" alt="Image with hidden message" style="width:100%;border-radius:10px;border:1px solid var(--line);display:block;min-height:40px"><figcaption style="font-size:13px;color:var(--mute)">With hidden message. Right-click and save as PNG to keep it.</figcaption></figure>
+   </div>
+   <label for="stReveal">Reveal from a saved PNG (or use the one just made)</label>
+   <input id="stReveal" type="file" accept="image/png">
+   <label for="stRevPass">Passphrase, if one was used</label>
+   <input id="stRevPass" type="password" autocomplete="off">
+   <div class="row"><button id="stRevBtn">Reveal hidden message</button></div>
+   <div class="verdict" id="stVerdict"></div>
+  </div>
+ </div>
+</section>
+
+<section class="mod" id="tests" style="padding-bottom:56px">
+ <h2>The automated test lab runs every attack and failure case</h2>
+ <p class="lede">These are the project's testing and troubleshooting cases. Each one runs live against the same code the lab uses. A "pass" means the system behaved securely, for example that it rejected a wrong key.</p>
+ <div class="row" style="margin:0 0 16px"><button id="runTests" class="hot">Run all tests</button><span id="testSum" style="align-self:center;font-weight:600"></span></div>
+ <div class="scroll card" style="padding:0">
+  <table style="width:100%;border-collapse:collapse;font-size:14px" class="stack">
+   <thead><tr><th>#</th><th>Test</th><th>Expected</th><th>Actual</th><th>Result</th></tr></thead>
+   <tbody id="testBody"><tr><td colspan="5" style="padding:16px;color:var(--mute)">Press "Run all tests".</td></tr></tbody>
+  </table>
+ </div>
+ <style>
+ #tests th,#tests td{text-align:left;padding:10px 12px;border-bottom:1px solid var(--line);vertical-align:top}
+ #tests th{font-weight:600;color:var(--mute)}
+ .pass{color:var(--ok);font-weight:700}.fail{color:var(--bad);font-weight:700}
+ @media(max-width:600px){table{font-size:13px}.stack thead{display:none}.stack tr{display:grid;padding-block:10px}.stack td{display:flow-root;border:0;padding:3px 12px;padding-inline-start:8em;text-align:start}.stack td::before{content:attr(data-l);float:inline-start;width:7.5em;margin-inline-start:-8em;white-space:normal;color:var(--mute)}.stack td:empty{display:none}}
+ </style>
+ <p style="color:var(--mute);font-size:13px;margin-top:20px">All cryptography runs in your browser with the Web Crypto API. No text, key, file or image is sent anywhere. Sample messages are invented for the demo.</p>
+</section>
+</main>
+
+<script>new MutationObserver(()=>{for(const c of document.querySelectorAll('.stack td:not([data-l])')){let i=0,p=c;while(p=p.previousElementSibling)i+=p.colSpan;c.dataset.l=c.closest('table').rows[0].cells[i]?.textContent||''}}).observe(document,{childList:true,subtree:true})</script>
+<script>
+{
+const $=id=>document.getElementById(id);
+const S=crypto.subtle,te=new TextEncoder(),td=new TextDecoder();
+const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const b64=buf=>{const u=new Uint8Array(buf);let s='';for(let i=0;i<u.length;i+=8192)s+=String.fromCharCode(...u.subarray(i,i+8192));return btoa(s)};
+const unb64=s=>Uint8Array.from(atob(s),c=>c.charCodeAt(0));
+const hex=buf=>[...new Uint8Array(buf)].map(b=>b.toString(16).padStart(2,'0')).join('');
+const sha=async d=>hex(await S.digest('SHA-256',typeof d==='string'?te.encode(d):d));
+const rnd=n=>crypto.getRandomValues(new Uint8Array(n));
+const kv=(el,pairs)=>{$(el).innerHTML=pairs.map(([k,v,m])=>`<dt>${esc(k)}</dt><dd class="${m?'mono':''}">${esc(v)}</dd>`).join('')};
+const verdict=(el,ok,msg)=>{const v=$(el);v.className='verdict '+(ok?'ok':'bad');v.textContent=msg};
+const short=h=>h.slice(0,16)+'…'+h.slice(-8);
+const ITER=250000;
+
+async function deriveKey(pass,salt){
+ const base=await S.importKey('raw',te.encode(pass),'PBKDF2',false,['deriveKey']);
+ return S.deriveKey({name:'PBKDF2',salt,iterations:ITER,hash:'SHA-256'},base,{name:'AES-GCM',length:256},false,['encrypt','decrypt']);
+}
+async function encryptText(pass,text){
+ const salt=rnd(16),iv=rnd(12),key=await deriveKey(pass,salt);
+ const ct=await S.encrypt({name:'AES-GCM',iv},key,te.encode(text));
+ return {pkg:`CV1.${b64(salt)}.${b64(iv)}.${b64(ct)}`,salt,iv,ctLen:ct.byteLength};
+}
+async function decryptText(pass,pkg){
+ const p=pkg.trim().split('.');
+ if(p.length!==4||p[0]!=='CV1')throw new Error('Not a CryptoVault package (format: CV1.salt.iv.ciphertext).');
+ let salt,iv,ct;try{salt=unb64(p[1]);iv=unb64(p[2]);ct=unb64(p[3])}catch{throw new Error('Package is corrupted: invalid Base64.')}
+ const key=await deriveKey(pass,salt);
+ try{return td.decode(await S.decrypt({name:'AES-GCM',iv},key,ct))}
+ catch{throw new Error('Decryption failed: wrong passphrase, or the ciphertext was tampered with (GCM authentication tag mismatch).')}
+}
+
+/* hero */
+async function hero(){
+ const h=await sha($('heroIn').value);
+ $('heroGrid').innerHTML=[...h].map(c=>{const n=parseInt(c,16);return `<div style="background:hsl(${(n*22+160)%360} 70% ${48+n*2}%)">${c}</div>`}).join('');
+ $('heroHash').textContent='SHA-256: '+h;
+}
+$('heroIn').addEventListener('input',hero);hero();
+
+/* encrypt */
+$('encBtn').onclick=async()=>{
+ const pass=$('encPass').value,text=$('encText').value;
+ if(!pass){$('encOut').textContent='Enter a passphrase first.';return}
+ $('encOut').textContent='Deriving key…';
+ const t0=performance.now(),r=await encryptText(pass,text),ms=Math.round(performance.now()-t0);
+ kv('encMeta',[['Algorithm','AES-256-GCM'],['Key derivation',`PBKDF2-SHA256, ${ITER.toLocaleString()} rounds`],['Salt',hex(r.salt),1],['IV (nonce)',hex(r.iv),1],['Time',ms+' ms (slow on purpose: brute-force costs the attacker the same)']]);
+ $('encOut').textContent=r.pkg;$('decText').value=r.pkg;
+};
+$('encCopy').onclick=async()=>{try{await navigator.clipboard.writeText($('encOut').textContent);$('encCopy').textContent='Copied'}catch{$('encCopy').textContent='Select and copy manually'}setTimeout(()=>$('encCopy').textContent='Copy ciphertext',1500)};
+$('decBtn').onclick=async()=>{
+ $('decOut').textContent='Working…';
+ try{const t=await decryptText($('decPass').value,$('decText').value);$('decOut').textContent=t;verdict('decVerdict',1,'Decrypted and authenticated: the message is intact.')}
+ catch(e){$('decOut').textContent='No plaintext.';verdict('decVerdict',0,e.message)}
+};
+function tamperPkg(pkg){const p=pkg.split('.');if(p.length!==4)return pkg;const ct=unb64(p[3]);ct[Math.floor(ct.length/2)]^=1;p[3]=b64(ct);return p.join('.')}
+$('tamperBtn').onclick=()=>{const v=$('decText').value;if(!v.startsWith('CV1.')){verdict('decVerdict',0,'Encrypt something first.');return}$('decText').value=tamperPkg(v);verdict('decVerdict',0,'One bit of the ciphertext was flipped. Now press Decrypt.')};
+
+/* hashing */
+function bitsDiff(a,b){let n=0;for(let i=0;i<64;i+=2){let x=parseInt(a.substr(i,2),16)^parseInt(b.substr(i,2),16);while(x){n+=x&1;x>>=1}}return n}
+$('hashBtn').onclick=async()=>{
+ const a=await sha($('hA').value),b=await sha($('hB').value);
+ const mark=(x,y)=>[...x].map((c,i)=>c!==y[i]?`<span class="d">${c}</span>`:c).join('');
+ $('hOutA').innerHTML='A: '+mark(a,b);$('hOutB').innerHTML='B: '+mark(b,a);
+ const d=bitsDiff(a,b),pct=(d/256*100).toFixed(1);
+ $('hBar').innerHTML=`<div style="font-weight:600">${d} of 256 bits differ (${pct}%)</div><div style="height:14px;background:var(--soft);border:1px solid var(--line);border-radius:7px;margin-top:8px;overflow:hidden"><div style="height:100%;width:${pct}%;background:var(--acc)"></div></div><div style="font-size:13px;color:var(--mute);margin-top:6px">${a===b?'Identical inputs give identical hashes.':'Ideal avalanche is about 50%.'}</div>`;
+};
+$('hashBtn').click();
+
+/* integrity */
+let baseline=null;
+$('baseBtn').onclick=async()=>{baseline=await sha($('docText').value);kv('docMeta',[['Baseline hash',short(baseline),1],['Recorded',new Date().toLocaleTimeString()]]);verdict('docVerdict',1,'Baseline recorded. Now edit the document (try changing 50,000 to 500,000) and press Verify.')};
+$('checkBtn').onclick=async()=>{
+ if(!baseline){verdict('docVerdict',0,'Record a baseline first.');return}
+ const now=await sha($('docText').value);
+ kv('docMeta',[['Baseline hash',short(baseline),1],['Current hash',short(now),1]]);
+ now===baseline?verdict('docVerdict',1,'Integrity verified: the document is unchanged.'):verdict('docVerdict',0,'Tampering detected: the hash no longer matches the baseline.');
+};
+const fh={};
+async function fileCheck(){
+ const exp=$('fileExp').value.trim().toLowerCase(),rows=[];
+ if(fh.A)rows.push(['Original',fh.A.name],['SHA-256',short(fh.A.h),1]);
+ if(fh.B)rows.push(['To verify',fh.B.name],['SHA-256',short(fh.B.h),1]);
+ kv('fileMeta',rows);
+ const ref=exp||fh.A?.h;
+ if(!fh.B&&!(exp&&fh.A))return;
+ const test=fh.B?fh.B.h:fh.A.h;
+ if(exp&&!/^[0-9a-f]{64}$/.test(exp)){verdict('fileVerdict',0,'The expected hash must be 64 hex characters.');return}
+ test===ref?verdict('fileVerdict',1,'Match: the file is identical to the trusted version.'):verdict('fileVerdict',0,'Mismatch: the file was modified or corrupted.');
+}
+for(const k of['A','B'])$('file'+k).addEventListener('change',async e=>{const f=e.target.files[0];if(!f)return;fh[k]={name:`${f.name} (${f.size.toLocaleString()} bytes)`,h:await sha(await f.arrayBuffer())};fileCheck()});
+$('fileExp').addEventListener('input',fileCheck);
+
+/* signatures */
+let alice=null,mallory=null,lastSig=null;
+const fp=async k=>short(await sha(await S.exportKey('spki',k)));
+const ECDSA={name:'ECDSA',namedCurve:'P-256'},SIGALG={name:'ECDSA',hash:'SHA-256'};
+async function newSigner(){return S.generateKey(ECDSA,true,['sign','verify'])}
+$('genSig').onclick=async()=>{alice=await newSigner();mallory=await newSigner();lastSig=null;kv('sigKeys',[['Curve','ECDSA P-256'],['Public key ID',await fp(alice.publicKey),1],['Private key','kept secret by Alice']]);$('sigOut').textContent='Keys ready. Sign the message.'};
+$('signBtn').onclick=async()=>{if(!alice)await $('genSig').onclick();const m=$('sigMsg').value;lastSig=await S.sign(SIGALG,alice.privateKey,te.encode(m));$('sigOut').textContent=b64(lastSig);$('verMsg').value=m;verdict('verVerdict',1,'Signed. Bob received the message and the signature. Press Verify.')};
+async function verifyWith(key,label){
+ if(!lastSig){verdict('verVerdict',0,'Sign a message first.');return}
+ const ok=await S.verify(SIGALG,key,lastSig,te.encode($('verMsg').value));
+ ok?verdict('verVerdict',1,`Valid signature (${label}): sent by Alice and not altered.`):verdict('verVerdict',0,`Invalid signature (${label}): the message was altered or was not signed by this key.`);
+}
+$('verBtn').onclick=()=>verifyWith(alice?.publicKey,"Alice's key");
+$('verMal').onclick=()=>verifyWith(mallory?.publicKey,"Mallory's key");
+
+/* key exchange */
+const ECDH={name:'ECDH',namedCurve:'P-256'};
+let dhShared=null;
+async function dhPair(){const k=await S.generateKey(ECDH,true,['deriveBits']);return{k,pub:hex(await S.exportKey('raw',k.publicKey))}}
+const derive=(priv,pub)=>S.deriveBits({name:'ECDH',public:pub},priv,256);
+$('dhRun').onclick=async()=>{
+ const A=await dhPair(),B=await dhPair();
+ const sA=hex(await derive(A.k.privateKey,B.k.publicKey)),sB=hex(await derive(B.k.privateKey,A.k.publicKey));
+ dhShared=sA===sB?sA:null;
+ kv('dhA',[['Public key',short(A.pub),1],['Receives',"Bob's public key"],['Computes secret',short(sA),1]]);
+ kv('dhB',[['Public key',short(B.pub),1],['Receives',"Alice's public key"],['Computes secret',short(sB),1]]);
+ kv('dhE',[["Alice's public",short(A.pub),1],["Bob's public",short(B.pub),1],['Secret','cannot compute (needs a private key)']]);
+ sA===sB?verdict('dhVerdict',1,'Both sides derived the same 256-bit secret without ever sending it.'):verdict('dhVerdict',0,'Secrets differ.');
+};
+$('dhSend').onclick=async()=>{
+ if(!dhShared)await $('dhRun').onclick();
+ const key=await S.importKey('raw',Uint8Array.from(dhShared.match(/../g),h=>parseInt(h,16)),'AES-GCM',false,['encrypt','decrypt']);
+ const iv=rnd(12),ct=await S.encrypt({name:'AES-GCM',iv},key,te.encode($('dhMsg').value));
+ const back=td.decode(await S.decrypt({name:'AES-GCM',iv},key,ct));
+ kv('dhMsgOut',[['On the wire (Eve sees)',b64(ct),1],['Bob decrypts',back]]);
+};
+
+/* passwords */
+const COMMON=['123456','password','123456789','12345678','qwerty','abc123','111111','pakistan','pakistan123','iloveyou','admin','welcome','letmein','monkey','dragon','football','password1','qwerty123','admin123','000000','1q2w3e4r','sunshine','princess','karachi','lahore','islamabad','cricket','allah786','786786','zxcvbnm'];
+function strength(pw){
+ let pool=0;if(/[a-z]/.test(pw))pool+=26;if(/[A-Z]/.test(pw))pool+=26;if(/\d/.test(pw))pool+=10;if(/[^A-Za-z0-9]/.test(pw))pool+=33;
+ const lower=pw.toLowerCase(),common=COMMON.includes(lower)||COMMON.some(c=>c.length>5&&lower.includes(c));
+ let bits=pw.length?pw.length*Math.log2(pool||1):0;
+ if(/(.)\1{2,}/.test(pw))bits*=.75;if(common)bits=Math.min(bits,12);
+ const secs=Math.pow(2,bits)/2/1e10;
+ return{bits,pool,common,secs};
+}
+function human(s){if(s<1)return'instantly';const u=[['years',31557600],['days',86400],['hours',3600],['minutes',60],['seconds',1]];for(const[n,v]of u)if(s>=v){const x=s/v;return x>1e9?'longer than the age of the universe':(x>=100?Math.round(x).toLocaleString():x.toFixed(1))+' '+n}return'instantly'}
+function pwUpdate(){
+ const pw=$('pwIn').value,r=strength(pw),lvl=r.common||r.bits<40?0:r.bits<60?1:r.bits<80?2:3;
+ const col=['var(--bad)','#e8a33d','#7cc26b','var(--ok)'][lvl];
+ $('pwBar').style.width=Math.min(100,r.bits/1.1)+'%';$('pwBar').style.background=col;
+ kv('pwMeta',[['Length',pw.length+' characters'],['Character pool',r.pool+' symbols'],['Entropy',r.bits.toFixed(1)+' bits'],['Crack time',human(r.secs)+' at 10 billion guesses/s']]);
+ verdict('pwVerdict',lvl>=2,r.common?'Weak: this is a well-known password, so it is in every attacker wordlist.':['Weak: easily brute-forced.','Fair: acceptable only with MFA.','Strong.','Very strong.'][lvl]);
+}
+$('pwIn').addEventListener('input',pwUpdate);pwUpdate();
+async function pbkdf(pw,salt){const k=await S.importKey('raw',te.encode(pw),'PBKDF2',false,['deriveBits']);return hex(await S.deriveBits({name:'PBKDF2',salt,iterations:100000,hash:'SHA-256'},k,256))}
+$('saltBtn').onclick=async()=>{
+ const pw=$('saltPw').value,s1=rnd(16),s2=rnd(16),plain=await sha(pw);
+ kv('saltOut',[['Unsalted SHA-256',short(plain)+' (identical for both users: one rainbow-table lookup cracks both)',1],['User 1 salt',hex(s1).slice(0,16)+'…',1],['User 1 stored',short(await pbkdf(pw,s1)),1],['User 2 salt',hex(s2).slice(0,16)+'…',1],['User 2 stored',short(await pbkdf(pw,s2)),1]]);
+};
+
+/* steganography */
+const MAGIC='STG1';
+function sampleCover(cv){
+ cv.width=480;cv.height=300;const c=cv.getContext('2d');
+ const g=c.createLinearGradient(0,0,0,300);g.addColorStop(0,'#1d5c63');g.addColorStop(1,'#f3b27a');c.fillStyle=g;c.fillRect(0,0,480,300);
+ c.fillStyle='#ffd9a0';c.beginPath();c.arc(360,110,38,0,7);c.fill();
+ c.fillStyle='#24403f';c.beginPath();c.moveTo(0,300);c.lineTo(0,200);c.lineTo(120,120);c.lineTo(230,210);c.lineTo(330,140);c.lineTo(480,230);c.lineTo(480,300);c.fill();
+ c.fillStyle='#0f2a2e';c.beginPath();c.moveTo(0,300);c.lineTo(0,250);c.lineTo(160,200);c.lineTo(300,260);c.lineTo(480,220);c.lineTo(480,300);c.fill();
+}
+function loadImg(file){return new Promise((res,rej)=>{const u=URL.createObjectURL(file),i=new Image();i.onload=()=>{res(i);URL.revokeObjectURL(u)};i.onerror=()=>rej(new Error('Could not read that image.'));i.src=u})}
+function drawTo(cv,img){const k=Math.min(1,1200/Math.max(img.width,img.height));cv.width=Math.round(img.width*k);cv.height=Math.round(img.height*k);cv.getContext('2d').drawImage(img,0,0,cv.width,cv.height)}
+function embed(imgData,bytes){
+ const d=imgData.data,cap=Math.floor(d.length/4*3/8)-4;
+ if(bytes.length>cap)throw new Error(`Message too large: ${bytes.length} bytes, but this image holds ${cap}.`);
+ const all=new Uint8Array(4+bytes.length);new DataView(all.buffer).setUint32(0,bytes.length);all.set(bytes,4);
+ let bit=0;for(let i=0;i<d.length;i++){if(i%4===3){d[i]=255;continue}if(bit<all.length*8){const b=(all[bit>>3]>>(7-(bit&7)))&1;d[i]=(d[i]&254)|b;bit++}}
+ return cap;
+}
+function extract(imgData){
+ const d=imgData.data,read=n=>{const out=new Uint8Array(n);return out};
+ let bits=[];for(let i=0;i<d.length;i++){if(i%4===3)continue;bits.push(d[i]&1)}
+ const byte=k=>{let v=0;for(let j=0;j<8;j++)v=(v<<1)|bits[k*8+j];return v};
+ const len=((byte(0)<<24)|(byte(1)<<16)|(byte(2)<<8)|byte(3))>>>0;
+ if(len>bits.length/8-4)throw new Error('No hidden message found in this image.');
+ const out=new Uint8Array(len);for(let k=0;k<len;k++)out[k]=byte(4+k);return out;
+}
+let stLast=null;
+$('stHide').onclick=async()=>{
+ try{
+  const cv=$('stOrig'),f=$('stCover').files[0];
+  if(f)drawTo(cv,await loadImg(f));else sampleCover(cv);
+  const work=document.createElement('canvas');work.width=cv.width;work.height=cv.height;const wc=work.getContext('2d');wc.drawImage(cv,0,0);
+  const data=wc.getImageData(0,0,work.width,work.height);
+  let payload=$('stMsg').value,pass=$('stPass').value;
+  if(pass)payload=(await encryptText(pass,payload)).pkg;
+  const bytes=te.encode(MAGIC+payload),cap=embed(data,bytes);
+  wc.putImageData(data,0,0);stLast=wc.getImageData(0,0,work.width,work.height);
+  $('stImg').src=work.toDataURL('image/png');
+  kv('stMeta',[['Image',`${work.width} × ${work.height} px`],['Hidden',`${bytes.length} bytes${pass?' (AES-encrypted first)':''}`],['Capacity used',(bytes.length/cap*100).toFixed(2)+'%'],['Pixel change','at most 1/255 per colour channel']]);
+  verdict('stVerdict',1,'Message hidden. The two images look identical. Press Reveal to extract it.');
+ }catch(e){verdict('stVerdict',0,e.message)}
+};
+async function reveal(imgData,pass){
+ const txt=td.decode(extract(imgData));
+ if(!txt.startsWith(MAGIC))throw new Error('No hidden message found in this image.');
+ const body=txt.slice(MAGIC.length);
+ if(body.startsWith('CV1.')){if(!pass)throw new Error('The hidden message is encrypted. Enter the passphrase.');return decryptText(pass,body)}
+ return body;
+}
+$('stRevBtn').onclick=async()=>{
+ try{
+  let data=stLast;const f=$('stReveal').files[0];
+  if(f){const cv=document.createElement('canvas'),i=await loadImg(f);cv.width=i.width;cv.height=i.height;const c=cv.getContext('2d');c.drawImage(i,0,0);data=c.getImageData(0,0,cv.width,cv.height)}
+  if(!data)throw new Error('Hide a message first, or choose a PNG to reveal from.');
+  verdict('stVerdict',1,'Hidden message: '+await reveal(data,$('stRevPass').value));
+ }catch(e){verdict('stVerdict',0,e.message)}
+};
+sampleCover($('stOrig'));
+
+/* tests */
+const TESTS=[
+ ['Correct passphrase decrypts','Original text returned',async()=>{const r=await encryptText('lab-pass-2026','hello vault');return(await decryptText('lab-pass-2026',r.pkg))==='hello vault'?[1,'Original text returned']:[0,'Mismatch']}],
+ ['Wrong passphrase','Decryption rejected',async()=>{const r=await encryptText('right-pass','secret');try{await decryptText('wrong-pass',r.pkg);return[0,'Decrypted with the wrong key']}catch{return[1,'Rejected: authentication failed']}}],
+ ['Tampered ciphertext (1 bit flipped)','Decryption rejected',async()=>{const r=await encryptText('p','pay 500');try{await decryptText('p',tamperPkg(r.pkg));return[0,'Accepted tampered data']}catch{return[1,'Rejected: GCM tag mismatch']}}],
+ ['Avalanche effect (1 character changed)','About 50% of bits flip',async()=>{const d=bitsDiff(await sha('PKR 12,500'),await sha('PKR 12,600'));return[d>90&&d<166?1:0,`${d}/256 bits flipped (${(d/2.56).toFixed(1)}%)`]}],
+ ['Tampered document','Integrity check fails',async()=>{const a=await sha('Pay PKR 50,000'),b=await sha('Pay PKR 500,000');return[a!==b?1:0,a!==b?'Hash mismatch detected':'Not detected']}],
+ ['Valid signature','Verification passes',async()=>{const k=await newSigner(),m=te.encode('patch tonight'),s=await S.sign(SIGALG,k.privateKey,m);return(await S.verify(SIGALG,k.publicKey,s,m))?[1,'Signature valid']:[0,'Rejected']}],
+ ['Message altered after signing','Verification fails',async()=>{const k=await newSigner(),s=await S.sign(SIGALG,k.privateKey,te.encode('patch tonight'));return(await S.verify(SIGALG,k.publicKey,s,te.encode('patch never')))?[0,'Accepted forgery']:[1,'Rejected: message changed']}],
+ ['Forged sender (wrong public key)','Verification fails',async()=>{const k=await newSigner(),m=await newSigner(),msg=te.encode('hi'),s=await S.sign(SIGALG,k.privateKey,msg);return(await S.verify(SIGALG,m.publicKey,s,msg))?[0,'Accepted forgery']:[1,'Rejected: wrong signer']}],
+ ['ECDH key exchange','Both secrets identical',async()=>{const A=await dhPair(),B=await dhPair(),a=hex(await derive(A.k.privateKey,B.k.publicKey)),b=hex(await derive(B.k.privateKey,A.k.publicKey));return[a===b?1:0,a===b?'Secrets match: '+a.slice(0,12)+'…':'Secrets differ']}],
+ ['Weak password "pakistan123"','Flagged as weak',async()=>{const r=strength('pakistan123');return[r.common?1:0,`Flagged as common, crack time ${human(r.secs)}`]}],
+ ['Salting (same password, two users)','Different stored hashes',async()=>{const a=await pbkdf('Summer2026!',rnd(16)),b=await pbkdf('Summer2026!',rnd(16));return[a!==b?1:0,a!==b?'Stored hashes differ':'Identical']}],
+ ['Steganography round trip','Hidden message recovered',async()=>{const cv=document.createElement('canvas');sampleCover(cv);const c=cv.getContext('2d'),d=c.getImageData(0,0,cv.width,cv.height);embed(d,te.encode(MAGIC+'door code 4471'));const out=await reveal(d,'');return[out==='door code 4471'?1:0,'Recovered: "'+out+'"']}],
+ ['Image with no hidden message','Reveal reports nothing found',async()=>{const cv=document.createElement('canvas');sampleCover(cv);const d=cv.getContext('2d').getImageData(0,0,cv.width,cv.height);try{await reveal(d,'');return[0,'Returned data']}catch(e){return[1,e.message]}}]
+];
+$('runTests').onclick=async()=>{
+ const body=$('testBody');body.innerHTML='';let pass=0;$('runTests').disabled=true;
+ for(const[i,[name,exp,fn]]of TESTS.entries()){
+  const tr=document.createElement('tr');tr.innerHTML=`<td>${i+1}</td><td>${esc(name)}</td><td>${esc(exp)}</td><td>Running…</td><td></td>`;body.appendChild(tr);
+  let r;try{r=await fn()}catch(e){r=[0,'Error: '+e.message]}
+  if(r[0])pass++;tr.cells[3].textContent=r[1];tr.cells[4].innerHTML=r[0]?'<span class="pass">Pass</span>':'<span class="fail">Fail</span>';
+  $('testSum').textContent=`${pass} of ${i+1} passed`;
+ }
+ $('runTests').disabled=false;
+};
+}
+</script>
+<script type="module">const h=self.claude?.hot,$=i=>document.getElementById(i),v=e=>/checkbox|radio/.test(e.type)?e.checked:e.value,was={},t={},L=new Promise(r=>addEventListener('DOMContentLoaded',r)).then(()=>document.querySelectorAll('input,textarea,select').forEach(e=>{if(/^[cr]|-o/.test(e.type)||!/[^a-z](file|select-m.*|pass(wd|words?|code|phrase|port)?|pwd|[a-z]*(secret|token)|(api|private)[\W_]*keys?|cc(n.*)?|(credit|debit)?card(n.*)?|cv[vc]|security[\W_]*(code|num.*)|ssn|iban|pin(code)?|t?otp|(account|routing)[\W_]*n(um(ber)?|o)|one-time)[^a-z]/i.test(['',e.type,e.id,e.name,e.autocomplete,e.ariaLabel,e.placeholder,e.labels?.[0]?.textContent,''].join().replace(/[A-Z]+/g,c=>' '+c)))was[e.id]=v(e)}));let n=0;for(const x of['keydown','pointerdown'])addEventListener(x,e=>e.isTrusted&&(n=0),true);addEventListener('input',e=>{t[e.target.id]=1;h?.snapshot(()=>({_:Object.keys(t).filter(i=>i in was&&$(i)).map(i=>[i,was[i],v($(i))]),n:n+1}))},true);h?.ready(async d=>{await L;if((n=d.n|0)<9)d._?.forEach(([i,a,b])=>{const e=$(i),c=e&&v(e);if(e&&was[i]===a&&c!==b)if(b===!!b)e.click();else if(e.value=b,e.value!==b)e.value=c;else for(const x of['input','change'])e.dispatchEvent(new Event(x,{bubbles:true}))})})</script>
+</body>
+</html>
